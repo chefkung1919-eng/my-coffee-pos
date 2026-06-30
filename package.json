@@ -1,0 +1,17 @@
+{
+  "name": "espresso-flow-pos",
+  "version": "1.0.0",
+  "description": "Coffee Shop POS with Loyalty points system and Supabase backend",
+  "main": "index.html",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "keywords": [
+    "pos",
+    "coffee",
+    "supabase",
+    "loyalty"
+  ],
+  "author": "",
+  "license": "ISC"
+}

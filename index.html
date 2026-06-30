@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Espresso Flow - Coffee Shop POS & Loyalty</title>
+    
+    <!-- Google Fonts: Inter & Outfit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome for Premium Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js for beautiful analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Supabase JS CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <!-- Custom Style Sheet -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 1. Database Connection Warning / Welcome Splash if no Supabase credentials -->
+    <div id="setup-overlay" class="overlay hidden">
+        <div class="setup-container card animate-fade-in">
+            <div class="setup-header">
+                <i class="fa-solid fa-database setup-icon"></i>
+                <h2>เชื่อมต่อ Supabase Database</h2>
+                <p>กรุณากรอกข้อมูลการเชื่อมต่อ Supabase เพื่อเริ่มต้นใช้งาน POS</p>
+            </div>
+            <div class="setup-body">
+                <div class="input-group">
+                    <label for="setup-url">Supabase Project URL</label>
+                    <input type="text" id="setup-url" placeholder="https://xxxxxx.supabase.co" required>
+                </div>
+                <div class="input-group">
+                    <label for="setup-key">Supabase API Anon Key</label>
+                    <input type="password" id="setup-key" placeholder="eyJhbGciOi..." required>
+                </div>
+                <div class="sql-instructions">
+                    <h3><i class="fa-solid fa-terminal"></i> วิธีสร้างตารางข้อมูล (Schema Setup)</h3>
+                    <p>ก่อนกดบันทึก โปรดแน่ใจว่าคุณได้รันคำสั่ง SQL ด้านล่างนี้ใน <strong>SQL Editor</strong> บนหน้าต่าง Supabase ของคุณแล้ว</p>
+                    <div class="code-box">
+                        <pre><code id="sql-schema-preview">-- ดาวน์โหลดหรือคัดลอก SQL จากไฟล์ schema.sql ในโฟลเดอร์โปรเจกต์</code></pre>
+                        <button type="button" id="btn-copy-sql" class="btn btn-secondary btn-sm"><i class="fa-regular fa-copy"></i> คัดลอก SQL</button>
+                    </div>
+                </div>
+            </div>
+            <div class="setup-footer">
+                <button type="button" id="btn-save-setup" class="btn btn-primary w-full">บันทึกและเชื่อมต่อ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. PIN Login Overlay -->
+    <div id="login-overlay" class="overlay">
+        <div class="login-container card animate-scale-up">
+            <div class="login-brand">
+                <div class="logo-circle">
+                    <i class="fa-solid fa-mug-hot"></i>
+                </div>
+                <h1>Espresso Flow</h1>
+                <p>เข้าสู่ระบบพนักงานขาย (POS)</p>
+            </div>
+            
+            <div class="pin-display">
+                <div class="pin-dot"></div>
+                <div class="pin-dot"></div>
+                <div class="pin-dot"></div>
+                <div class="pin-dot"></div>
+            </div>
+
+            <div class="login-error" id="login-error-msg">รหัส PIN ไม่ถูกต้อง ลองใหม่อีกครั้ง</div>
+            
+            <div class="pin-pad">
+                <button class="pin-btn" data-val="1">1</button>
+                <button class="pin-btn" data-val="2">2</button>
+                <button class="pin-btn" data-val="3">3</button>
+                <button class="pin-btn" data-val="4">4</button>
+                <button class="pin-btn" data-val="5">5</button>
+                <button class="pin-btn" data-val="6">6</button>
+                <button class="pin-btn" data-val="7">7</button>
+                <button class="pin-btn" data-val="8">8</button>
+                <button class="pin-btn" data-val="9">9</button>
+                <button class="pin-btn btn-clear" data-val="clear"><i class="fa-solid fa-backspace"></i></button>
+                <button class="pin-btn" data-val="0">0</button>
+                <button class="pin-btn btn-setup" id="btn-trigger-setup" title="ตั้งค่าฐานข้อมูล"><i class="fa-solid fa-gear"></i></button>
+            </div>
+            
+            <div class="pin-hint">รหัสเริ่มต้นพนักงาน: 2222 | ผู้จัดการ: 1111</div>
+        </div>
+    </div>
+
+    <!-- 3. App Shell Layout -->
+    <div id="app-shell" class="app-layout hidden">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <i class="fa-solid fa-mug-hot"></i>
+                <span>Espresso Flow</span>
+            </div>
+            
+            <nav class="sidebar-menu">
+                <a href="#" class="nav-item active" data-view="pos">
+                    <i class="fa-solid fa-cash-register"></i>
+                    <span>ระบบขายหน้าร้าน</span>
+                </a>
+                <a href="#" class="nav-item" data-view="orders">
+                    <i class="fa-solid fa-receipt"></i>
+                    <span>ประวัติสั่งซื้อ</span>
+                </a>
+                <a href="#" class="nav-item" data-view="customers">
+                    <i class="fa-solid fa-users"></i>
+                    <span>ระบบสมาชิก & แต้ม</span>
+                </a>
+                <a href="#" class="nav-item" data-view="menu">
+                    <i class="fa-solid fa-mug-saucer"></i>
+                    <span>จัดการเมนู</span>
+                </a>
+                <a href="#" class="nav-item" data-view="dashboard">
+                    <i class="fa-solid fa-chart-pie"></i>
+                    <span>แดชบอร์ด & สรุปผล</span>
+                </a>
+                <a href="#" class="nav-item" data-view="settings" id="nav-settings">
+                    <i class="fa-solid fa-gears"></i>
+                    <span>ตั้งค่าระบบ</span>
+                </a>
+            </nav>
+            
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="user-avatar" id="active-user-avatar">M</div>
+                    <div class="user-details">
+                        <div class="user-name" id="active-user-name">Somchai</div>
+                        <div class="user-role" id="active-user-role">ผู้จัดการ</div>
+                    </div>
+                </div>
+                <button id="btn-logout" class="btn-logout" title="ออกจากระบบ">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Panel -->
+        <main class="main-content">
+            
+            <!-- VIEW: POS Terminal -->
+            <section id="view-pos" class="app-view">
+                <div class="pos-layout">
+                    <!-- Left: Menu and Search -->
+                    <div class="pos-main">
+                        <header class="pos-header">
+                            <div class="search-bar">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                                <input type="text" id="pos-search" placeholder="ค้นหาเมนูอาหาร/เครื่องดื่ม...">
+                            </div>
+                            <div class="category-tabs" id="pos-categories-container">
+                                <!-- Category tabs dynamically populated -->
+                            </div>
+                        </header>
+                        
+                        <div class="products-grid" id="pos-products-container">
+                            <!-- Product cards dynamically populated -->
+                        </div>
+                    </div>
+                    
+                    <!-- Right: Cart & Checkout Panel -->
+                    <div class="pos-sidebar">
+                        <div class="cart-header">
+                            <h3><i class="fa-solid fa-shopping-basket"></i> ตะกร้าสินค้า</h3>
+                            <button id="btn-clear-cart" class="btn btn-text-danger btn-sm">ล้างตะกร้า</button>
+                        </div>
+                        
+                        <!-- Customer Loyalty Lookup Section -->
+                        <div class="loyalty-box">
+                            <div class="customer-unselected" id="customer-lookup-section">
+                                <div class="lookup-input-group">
+                                    <input type="text" id="customer-phone-search" placeholder="เบอร์โทรศัพท์ลูกค้า (เช่น 0812345678)">
+                                    <button class="btn btn-secondary btn-icon" id="btn-lookup-customer" title="ค้นหา"><i class="fa-solid fa-search"></i></button>
+                                </div>
+                                <div class="lookup-actions">
+                                    <button class="btn btn-text btn-sm text-primary" id="btn-trigger-register-customer"><i class="fa-solid fa-user-plus"></i> สมัครสมาชิกใหม่</button>
+                                </div>
+                            </div>
+                            <div class="customer-selected hidden" id="customer-info-section">
+                                <div class="customer-card-mini">
+                                    <div class="c-info">
+                                        <i class="fa-solid fa-circle-user text-primary c-icon"></i>
+                                        <div>
+                                            <div class="c-name" id="cart-customer-name">สมยศ ยอดขยัน</div>
+                                            <div class="c-phone" id="cart-customer-phone">081-234-5678</div>
+                                        </div>
+                                    </div>
+                                    <div class="c-points-badge">
+                                        <span class="points-val" id="cart-customer-points">250</span> แต้ม
+                                    </div>
+                                    <button class="btn-clear-c" id="btn-clear-selected-customer" title="ยกเลิก"><i class="fa-solid fa-times-circle"></i></button>
+                                </div>
+                                <div class="redeem-points-control mt-2" id="points-redeem-container">
+                                    <label class="checkbox-container">
+                                        <input type="checkbox" id="chk-use-points">
+                                        <span class="checkmark"></span>
+                                        ใช้แต้มเป็นส่วนลด (10 แต้ม = ลด 1 บาท)
+                                    </label>
+                                    <div class="points-input-box hidden" id="points-redeem-details">
+                                        <span class="text-sm">ใช้แต้ม:</span>
+                                        <input type="number" id="points-to-redeem" value="10" min="1" step="10">
+                                        <span class="text-sm">ลดได้ <strong class="text-success" id="points-discount-preview">1.00</strong> บาท</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Cart items list -->
+                        <div class="cart-items" id="cart-items-container">
+                            <!-- Dynamic items list -->
+                            <div class="cart-empty-state">
+                                <i class="fa-solid fa-mug-saucer"></i>
+                                <p>ไม่มีสินค้าในตะกร้า</p>
+                            </div>
+                        </div>
+
+                        <!-- Cart Summary -->
+                        <div class="cart-summary">
+                            <div class="summary-line">
+                                <span>ราคารวม (Subtotal)</span>
+                                <span id="cart-subtotal">฿0.00</span>
+                            </div>
+                            <div class="summary-line text-danger" id="discount-line">
+                                <span>ส่วนลด (Discount)</span>
+                                <span id="cart-discount">-฿0.00</span>
+                            </div>
+                            <div class="summary-line loyalty-earn text-primary">
+                                <span>คะแนนที่จะได้รับ (Loyalty Points)</span>
+                                <span id="cart-points-earned">+0 แต้ม</span>
+                            </div>
+                            <div class="summary-line total-line">
+                                <span>ยอดสุทธิ (Total)</span>
+                                <span id="cart-total">฿0.00</span>
+                            </div>
+                        </div>
+
+                        <!-- Payment Selection -->
+                        <div class="payment-selection">
+                            <label>ช่องทางการชำระเงิน</label>
+                            <div class="payment-grid">
+                                <button class="payment-method-btn active" data-method="cash">
+                                    <i class="fa-solid fa-money-bill-wave"></i>
+                                    <span>เงินสด</span>
+                                </button>
+                                <button class="payment-method-btn" data-method="promptpay">
+                                    <i class="fa-solid fa-qrcode"></i>
+                                    <span>PromptPay QR</span>
+                                </button>
+                                <button class="payment-method-btn" data-method="card">
+                                    <i class="fa-solid fa-credit-card"></i>
+                                    <span>บัตรเครดิต</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Pay Button -->
+                        <button class="btn btn-primary btn-checkout w-full mt-3" id="btn-checkout">
+                            <i class="fa-solid fa-receipt"></i> ชำระเงิน & พิมพ์ใบเสร็จ
+                        </button>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- VIEW: Order History -->
+            <section id="view-orders" class="app-view hidden">
+                <div class="view-header">
+                    <h2><i class="fa-solid fa-receipt"></i> ประวัติสั่งซื้อ & รายการธุรกรรม</h2>
+                    <div class="view-actions">
+                        <input type="date" id="order-filter-date" class="form-control">
+                        <button class="btn btn-secondary" id="btn-refresh-orders"><i class="fa-solid fa-rotate"></i> รีเฟรช</button>
+                    </div>
+                </div>
+                
+                <div class="orders-table-container card">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>รหัสใบเสร็จ</th>
+                                <th>เวลา</th>
+                                <th>พนักงานขาย</th>
+                                <th>ลูกค้า / เบอร์โทร</th>
+                                <th>ยอดรวม</th>
+                                <th>ส่วนลด</th>
+                                <th>สุทธิ</th>
+                                <th>ชำระโดย</th>
+                                <th>จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="orders-table-body">
+                            <!-- Loaded dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            
+            <!-- VIEW: Customers System -->
+            <section id="view-customers" class="app-view hidden">
+                <div class="view-header">
+                    <h2><i class="fa-solid fa-users"></i> ระบบสมาชิก & สะสมแต้ม</h2>
+                    <button class="btn btn-primary" id="btn-new-customer"><i class="fa-solid fa-user-plus"></i> เพิ่มสมาชิกใหม่</button>
+                </div>
+
+                <div class="search-actions card mb-3">
+                    <div class="search-bar w-full">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="customer-search-input" placeholder="ค้นหาชื่อหรือเบอร์โทรศัพท์ของลูกค้า...">
+                    </div>
+                </div>
+                
+                <div class="customers-list card">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>ชื่อ-นามสกุล</th>
+                                <th>เบอร์โทรศัพท์</th>
+                                <th>แต้มสะสม</th>
+                                <th>วันที่สมัคร</th>
+                                <th>จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="customers-table-body">
+                            <!-- Loaded dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            
+            <!-- VIEW: Menu Management -->
+            <section id="view-menu" class="app-view hidden">
+                <div class="view-header">
+                    <h2><i class="fa-solid fa-mug-saucer"></i> จัดการเมนู & หมวดหมู่</h2>
+                    <div class="view-actions">
+                        <button class="btn btn-secondary" id="btn-manage-categories"><i class="fa-solid fa-folder-open"></i> จัดการหมวดหมู่</button>
+                        <button class="btn btn-primary" id="btn-new-product"><i class="fa-solid fa-plus"></i> เพิ่มสินค้าใหม่</button>
+                    </div>
+                </div>
+                
+                <div class="menu-manager-layout">
+                    <!-- Products Table -->
+                    <div class="card w-full">
+                        <div class="card-header-flex">
+                            <h3>รายการเครื่องดื่ม & เบเกอรี่</h3>
+                            <select id="menu-filter-category" class="select-category-dropdown">
+                                <option value="all">แสดงทุกหมวดหมู่</option>
+                            </select>
+                        </div>
+                        <table class="data-table">
+                            <thead>
+                                <th>รูปภาพ</th>
+                                <th>ชื่อรายการ</th>
+                                <th>หมวดหมู่</th>
+                                <th>ราคาขาย</th>
+                                <th>สถานะสินค้า</th>
+                                <th>จัดการ</th>
+                            </thead>
+                            <tbody id="menu-products-table-body">
+                                <!-- Loaded dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- VIEW: Dashboard & Analytics -->
+            <section id="view-dashboard" class="app-view hidden">
+                <div class="view-header">
+                    <h2><i class="fa-solid fa-chart-pie"></i> แดชบอร์ดวิเคราะห์ยอดขาย</h2>
+                    <button class="btn btn-secondary" id="btn-refresh-dashboard"><i class="fa-solid fa-arrows-rotate"></i> อัปเดตข้อมูล</button>
+                </div>
+                
+                <!-- Metric Cards -->
+                <div class="metrics-grid">
+                    <div class="metric-card card animate-scale-up">
+                        <div class="metric-icon bg-primary-light text-primary">
+                            <i class="fa-solid fa-baht-sign"></i>
+                        </div>
+                        <div class="metric-info">
+                            <span class="metric-title">ยอดขายวันนี้</span>
+                            <h3 class="metric-value" id="dash-today-sales">฿0.00</h3>
+                        </div>
+                    </div>
+                    <div class="metric-card card animate-scale-up" style="animation-delay: 0.1s">
+                        <div class="metric-icon bg-success-light text-success">
+                            <i class="fa-solid fa-basket-shopping"></i>
+                        </div>
+                        <div class="metric-info">
+                            <span class="metric-title">ออเดอร์วันนี้</span>
+                            <h3 class="metric-value" id="dash-today-orders">0 รายการ</h3>
+                        </div>
+                    </div>
+                    <div class="metric-card card animate-scale-up" style="animation-delay: 0.2s">
+                        <div class="metric-icon bg-info-light text-info">
+                            <i class="fa-solid fa-user-plus"></i>
+                        </div>
+                        <div class="metric-info">
+                            <span class="metric-title">สมาชิกใหม่วันนี้</span>
+                            <h3 class="metric-value" id="dash-new-customers">0 คน</h3>
+                        </div>
+                    </div>
+                    <div class="metric-card card animate-scale-up" style="animation-delay: 0.3s">
+                        <div class="metric-icon bg-warning-light text-warning">
+                            <i class="fa-solid fa-wallet"></i>
+                        </div>
+                        <div class="metric-info">
+                            <span class="metric-title">เฉลี่ยต่อออเดอร์</span>
+                            <h3 class="metric-value" id="dash-avg-order-value">฿0.00</h3>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Chart Area -->
+                <div class="charts-grid">
+                    <div class="chart-box card">
+                        <h3>ยอดขายรายสัปดาห์ (ย้อนหลัง 7 วัน)</h3>
+                        <div class="chart-container">
+                            <canvas id="chart-sales-trend"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div class="charts-flex-row">
+                        <div class="chart-box card w-full">
+                            <h3>สัดส่วนยอดขายตามหมวดหมู่</h3>
+                            <div class="chart-container-donut">
+                                <canvas id="chart-category-sales"></canvas>
+                            </div>
+                        </div>
+                        
+                        <div class="chart-box card w-full">
+                            <h3>5 อันดับสินค้าขายดี</h3>
+                            <div class="chart-container">
+                                <canvas id="chart-top-products"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW: Settings System -->
+            <section id="view-settings" class="app-view hidden">
+                <div class="view-header">
+                    <h2><i class="fa-solid fa-gears"></i> ตั้งค่าข้อมูลและระบบ</h2>
+                </div>
+                
+                <div class="settings-grid">
+                    <div class="card">
+                        <h3><i class="fa-solid fa-link"></i> การเชื่อมต่อ Database Supabase</h3>
+                        <div class="card-body">
+                            <div class="input-group mt-3">
+                                <label for="settings-url">Supabase API URL</label>
+                                <input type="text" id="settings-url" class="form-control">
+                            </div>
+                            <div class="input-group mt-3">
+                                <label for="settings-key">Supabase Anon Key</label>
+                                <input type="password" id="settings-key" class="form-control">
+                            </div>
+                            <button class="btn btn-primary mt-3 w-full" id="btn-settings-save-db">บันทึกการตั้งค่าฐานข้อมูล</button>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3><i class="fa-solid fa-star"></i> ตั้งค่าระบบสะสมแต้ม (Loyalty Points Settings)</h3>
+                        <div class="card-body">
+                            <div class="input-group mt-3">
+                                <label for="settings-spend-per-point">ยอดซื้อต่อการได้รับ 1 แต้ม (บาท)</label>
+                                <input type="number" id="settings-spend-per-point" class="form-control" value="10" min="1">
+                                <small>เช่น ซื้อ 10 บาท ได้รับ 1 แต้ม</small>
+                            </div>
+                            <div class="input-group mt-3">
+                                <label for="settings-points-per-baht-discount">แต้มสะสมต่อส่วนลด 1 บาท</label>
+                                <input type="number" id="settings-points-per-baht-discount" class="form-control" value="10" min="1">
+                                <small>เช่น ใช้ 10 แต้ม ได้รับส่วนลด 1 บาท</small>
+                            </div>
+                            <button class="btn btn-primary mt-3 w-full" id="btn-settings-save-loyalty">บันทึกตั้งค่าส่วนลดสะสมแต้ม</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card mt-4">
+                    <h3><i class="fa-solid fa-terminal"></i> Database Schema (SQL Script)</h3>
+                    <p>นำคำสั่งนี้ไปรันใน Supabase SQL Editor ของคุณเพื่อสร้างตารางทั้งหมดที่จำเป็น</p>
+                    <div class="code-box mt-2">
+                        <pre><code id="sql-schema-detail">-- โหลดฐานข้อมูล...</code></pre>
+                        <button type="button" id="btn-copy-sql-settings" class="btn btn-secondary btn-sm"><i class="fa-regular fa-copy"></i> คัดลอกสคริปต์ SQL</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL: Add/Edit Customer -->
+    <div id="modal-customer" class="modal-overlay hidden">
+        <div class="modal-container animate-scale-up">
+            <div class="modal-header">
+                <h3 id="customer-modal-title">เพิ่มสมาชิกใหม่</h3>
+                <button class="modal-close" id="btn-close-customer-modal"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <form id="form-customer">
+                <input type="hidden" id="customer-id-input">
+                <div class="modal-body">
+                    <div class="input-group">
+                        <label for="customer-name-input">ชื่อ-นามสกุลสมาชิก *</label>
+                        <input type="text" id="customer-name-input" required placeholder="เช่น สมชาย ใจดี">
+                    </div>
+                    <div class="input-group mt-3">
+                        <label for="customer-phone-input">เบอร์โทรศัพท์ (ใช้สะสมแต้ม) *</label>
+                        <input type="tel" id="customer-phone-input" required placeholder="เช่น 0812345678" pattern="[0-9]{9,10}">
+                    </div>
+                    <div class="input-group mt-3">
+                        <label for="customer-points-input">แต้มเริ่มต้น</label>
+                        <input type="number" id="customer-points-input" value="0" min="0">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="btn-cancel-customer-modal">ยกเลิก</button>
+                    <button type="submit" class="btn btn-primary">บันทึกข้อมูล</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Add/Edit Product -->
+    <div id="modal-product" class="modal-overlay hidden">
+        <div class="modal-container animate-scale-up">
+            <div class="modal-header">
+                <h3 id="product-modal-title">เพิ่มเมนูใหม่</h3>
+                <button class="modal-close" id="btn-close-product-modal"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <form id="form-product">
+                <input type="hidden" id="product-id-input">
+                <div class="modal-body">
+                    <div class="input-group">
+                        <label for="product-name-input">ชื่อเมนูเครื่องดื่ม / เบเกอรี่ *</label>
+                        <input type="text" id="product-name-input" required placeholder="เช่น Iced Matcha Latte">
+                    </div>
+                    <div class="input-group mt-3">
+                        <label for="product-category-input">หมวดหมู่สินค้า *</label>
+                        <select id="product-category-input" required>
+                            <!-- Populated dynamically -->
+                        </select>
+                    </div>
+                    <div class="input-group mt-3">
+                        <label for="product-price-input">ราคาขาย (บาท) *</label>
+                        <input type="number" id="product-price-input" required min="0" step="0.5" placeholder="เช่น 75">
+                    </div>
+                    <div class="input-group mt-3">
+                        <label for="product-image-input">ลิงก์รูปภาพ (Image URL)</label>
+                        <input type="url" id="product-image-input" placeholder="https://example.com/image.jpg">
+                    </div>
+                    <div class="input-group mt-3">
+                        <label class="checkbox-container">
+                            <input type="checkbox" id="product-available-input" checked>
+                            <span class="checkmark"></span>
+                            พร้อมจำหน่าย (Available)
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="btn-cancel-product-modal">ยกเลิก</button>
+                    <button type="submit" class="btn btn-primary">บันทึกเมนู</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Categories Management -->
+    <div id="modal-categories" class="modal-overlay hidden">
+        <div class="modal-container animate-scale-up">
+            <div class="modal-header">
+                <h3>จัดการหมวดหมู่เมนู</h3>
+                <button class="modal-close" id="btn-close-categories-modal"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <form id="form-category" class="category-add-inline">
+                    <input type="text" id="category-name-input" placeholder="ชื่อหมวดหมู่ใหม่..." required>
+                    <input type="text" id="category-icon-input" placeholder="ไอคอน (Emoji เช่น ☕)" required>
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus"></i> เพิ่ม</button>
+                </form>
+                
+                <div class="categories-list-scroll mt-3">
+                    <ul class="category-item-list" id="modal-categories-list">
+                        <!-- Loaded dynamically -->
+                    </ul>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary w-full" id="btn-close-categories-modal-footer">ปิดหน้าต่าง</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Checkout / Receipt Receipt Popup -->
+    <div id="modal-checkout" class="modal-overlay hidden">
+        <div class="modal-container receipt-modal animate-scale-up">
+            <div class="modal-header hide-on-print">
+                <h3>ทำรายการสำเร็จ</h3>
+                <button class="modal-close" id="btn-close-checkout-modal"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <!-- Printable Receipt -->
+                <div class="receipt" id="receipt-print-area">
+                    <div class="receipt-header">
+                        <h2>Espresso Flow</h2>
+                        <p>123 Coffee Street, Tech City</p>
+                        <p>โทร. 02-123-4567</p>
+                        <div class="divider"></div>
+                        <h3>ใบเสร็จรับเงิน/ใบกำกับภาษีอย่างย่อ</h3>
+                        <p id="receipt-date-time">วันที่: 30/06/2026 10:00</p>
+                        <p id="receipt-id">Receipt No: EF-10042</p>
+                        <p id="receipt-cashier">พนักงานขาย: Somchai</p>
+                    </div>
+                    <div class="divider"></div>
+                    <div class="receipt-items" id="receipt-items-list">
+                        <!-- Items printed here -->
+                    </div>
+                    <div class="divider"></div>
+                    <div class="receipt-totals">
+                        <div class="r-line">
+                            <span>ราคารวม (Subtotal)</span>
+                            <span id="receipt-subtotal">฿0.00</span>
+                        </div>
+                        <div class="r-line" id="receipt-discount-line">
+                            <span>ส่วนลด (Discount)</span>
+                            <span id="receipt-discount">-฿0.00</span>
+                        </div>
+                        <div class="r-line bold">
+                            <span>ยอดสุทธิ (Total)</span>
+                            <span id="receipt-total">฿0.00</span>
+                        </div>
+                    </div>
+                    <div class="divider"></div>
+                    <div class="receipt-loyalty" id="receipt-loyalty-section">
+                        <p class="bold">ข้อมูลลูกค้าสะสมแต้ม</p>
+                        <p id="receipt-customer-name">ลูกค้า: -</p>
+                        <p id="receipt-points-earned">แต้มที่ได้รับครั้งนี้: +0 แต้ม</p>
+                        <p id="receipt-points-redeemed">แต้มที่ใช้ลดครั้งนี้: -0 แต้ม</p>
+                        <p id="receipt-points-balance">แต้มสะสมทั้งหมด: 0 แต้ม</p>
+                    </div>
+                    <div class="divider"></div>
+                    <div class="receipt-footer">
+                        <p>ขอบคุณที่ใช้บริการ</p>
+                        <p>รสชาติที่คุณรัก บริการที่คุณประทับใจ</p>
+                        <div class="qr-container mt-2" id="receipt-qr-payment-container">
+                            <!-- Dynamically generated QR Code for promptpay or similar if needed -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer hide-on-print">
+                <button type="button" class="btn btn-secondary" id="btn-print-receipt"><i class="fa-solid fa-print"></i> พิมพ์ใบเสร็จ</button>
+                <button type="button" class="btn btn-primary" id="btn-done-checkout">เสร็จสิ้น (ลูกค้าคนถัดไป)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="toast hidden">
+        <i class="fa-solid fa-circle-check toast-icon" id="toast-icon"></i>
+        <span id="toast-message">บันทึกข้อมูลเรียบร้อยแล้ว</span>
+    </div>
+
+    <!-- Custom Script JS -->
+    <script src="app.js"></script>
+</body>
+</html>
